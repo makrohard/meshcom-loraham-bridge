@@ -230,7 +230,8 @@ session owns the backend still logs. A TX line is written on the daemon's
 never learned (it may have gone out); a `CHANNEL_BUSY` or error result writes
 nothing, because the radio did not send it. The file is copy-truncated at 5 MB
 into `<path>.1` on the same inode, so truncating it externally is safe. The path
-must be absolute; `--rflog on` without a path is refused. Default `off`.
+must be absolute and must not be a symlink (nor `<path>.1`); `--rflog on`
+without a path is refused. Default `off`.
 
 ## Security defaults
 

@@ -71,7 +71,7 @@ size_t append_payload(char* out, size_t cap, size_t pos, const uint8_t* rf, size
 // --- retention: copy-truncate, same inode ---------------------------------
 bool copy_to_previous() {
     const std::string prev = g_path + ".1";
-    int pfd = ::open(prev.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    int pfd = ::open(prev.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
     if (pfd < 0) return false;
     uint8_t chunk[65536];
     off_t off = 0;
@@ -132,8 +132,10 @@ bool open(const std::string& path, std::string& err) {
         return false;
     }
     // O_RDWR, not O_WRONLY: the rollover reads this same descriptor to copy the
-    // tail out. O_APPEND still lands every write at the current end.
-    int fd = ::open(path.c_str(), O_RDWR | O_APPEND | O_CREAT | O_CLOEXEC, 0644);
+    // tail out. O_APPEND still lands every write at the current end. O_NOFOLLOW
+    // (here and on <path>.1): a symlink planted at the path is refused, never
+    // written through.
+    int fd = ::open(path.c_str(), O_RDWR | O_APPEND | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644);
     if (fd < 0) {
         err = "cannot open RF log " + path + ": " + std::strerror(errno);
         return false;

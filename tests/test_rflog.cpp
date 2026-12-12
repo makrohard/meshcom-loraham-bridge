@@ -115,6 +115,62 @@ void test_rollover_keeps_inode() {
     ::rmdir(dir);
 }
 
+void make_empty_file(const std::string& path) {
+    int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    CHECK(fd >= 0);
+    ::close(fd);
+}
+
+// A symlink planted at the log path is refused at open, never written through.
+void test_symlinked_log_path_is_refused() {
+    char dir[] = "/tmp/mebridge-rflog-XXXXXX";
+    CHECK(::mkdtemp(dir) != nullptr);
+    const std::string target = std::string(dir) + "/target";
+    const std::string link = std::string(dir) + "/rf-meshcom.log";
+    make_empty_file(target);
+    CHECK(::symlink(target.c_str(), link.c_str()) == 0);
+    const uint8_t rf[4] = {1, 2, 3, 4};
+
+    std::string err;
+    CHECK(!rflog::open(link, err));
+    CHECK(err.find("cannot open RF log") != std::string::npos);
+    CHECK(!rflog::active());
+    rflog::rx(-9000, 500, rf, sizeof(rf));      // inactive: a no-op
+    CHECK(file_size(target) == 0);
+    ::unlink(link.c_str());
+    ::unlink(target.c_str());
+    ::rmdir(dir);
+}
+
+// A symlink planted at <path>.1 is not written through at rollover; the live
+// file keeps every line instead (the failed-copy branch).
+void test_symlinked_previous_segment_is_not_written() {
+    char dir[] = "/tmp/mebridge-rflog-XXXXXX";
+    CHECK(::mkdtemp(dir) != nullptr);
+    const std::string path = std::string(dir) + "/rf-meshcom.log";
+    const std::string prev = path + ".1";
+    const std::string target = std::string(dir) + "/target2";
+    make_empty_file(target);
+    CHECK(::symlink(target.c_str(), prev.c_str()) == 0);
+    const uint8_t rf[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+
+    std::string err;
+    CHECK(rflog::open(path, err));
+    rflog::set_max_bytes(2000);
+    for (int i = 0; i < 30; ++i) rflog::rx(-9000, 500, rf, sizeof(rf));  // crosses the cap
+    CHECK(file_size(target) == 0);
+    struct stat st;
+    CHECK(::lstat(prev.c_str(), &st) == 0 && S_ISLNK(st.st_mode));
+    CHECK(count_lines(path) == 30);
+
+    rflog::close();
+    CHECK(!rflog::active());
+    ::unlink(path.c_str());
+    ::unlink(prev.c_str());
+    ::unlink(target.c_str());
+    ::rmdir(dir);
+}
+
 }  // namespace
 
 int main() {
@@ -122,6 +178,8 @@ int main() {
     RUN(test_line_is_bounded);
     RUN(test_open_rules);
     RUN(test_rollover_keeps_inode);
+    RUN(test_symlinked_log_path_is_refused);
+    RUN(test_symlinked_previous_segment_is_not_written);
     std::fprintf(stderr, "test_rflog: all passed\n");
     return 0;
 }
