@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-12
+
 ### Fixed
 - A client that stops reading after its session closed is dropped after 2 s, so it no longer holds the only slot.
   The RF log refuses a symlinked log path and skips rollover through a symlinked `<path>.1`.
