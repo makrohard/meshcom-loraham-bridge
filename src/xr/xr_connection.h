@@ -40,8 +40,9 @@ public:
 
     bool want_write() const { return session_.out_size() > 0; }
 
-    // True once the session has closed AND all output has been flushed, or the
-    // socket failed hard. The owner should then destroy this connection.
+    // True once the session has closed AND all output has been flushed (or the
+    // flush grace after the close is over), or the socket failed hard. The owner
+    // should then destroy this connection.
     bool finished() const;
 
     const XrSession& session() const { return session_; }
@@ -51,6 +52,7 @@ private:
 
     int fd_;
     RadioBackend& backend_;
+    const Clock& clock_;
     XrSession session_;
     bool socket_error_ = false;
 };

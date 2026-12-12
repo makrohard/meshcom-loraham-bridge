@@ -111,6 +111,8 @@ public:
 
     bool closed() const { return phase_ == Phase::Closed; }
     CloseReason close_reason() const { return close_reason_; }
+    // When close() ran (clock ms); the owner bounds the final flush with it.
+    uint64_t closed_at_ms() const { return closed_at_ms_; }
 
     // Introspection for tests.
     Phase phase() const { return phase_; }
@@ -143,6 +145,7 @@ private:
 
     Phase phase_ = Phase::Closed;
     CloseReason close_reason_ = CloseReason::None;
+    uint64_t closed_at_ms_ = 0;
 
     // phase deadline (handshake/auth/config)
     bool deadline_active_ = false;

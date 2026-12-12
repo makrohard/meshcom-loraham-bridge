@@ -10,10 +10,14 @@
 
 namespace mebridge {
 
+// A closed session keeps its outbox so a final AUTH_FAIL / CONFIG_RESULT can
+// flush; a peer that neither reads nor closes gets this long, then is dropped.
+constexpr uint64_t kCloseFlushMs = 2000;
+
 XrConnection::XrConnection(int fd, RadioBackend& backend, const AuthConfig& auth,
                            const Clock& clock, const XrSession::Timeouts& to,
                            size_t max_outbox, int max_power_dbm)
-    : fd_(fd), backend_(backend),
+    : fd_(fd), backend_(backend), clock_(clock),
       session_(backend, auth, clock, to, max_outbox, max_power_dbm) {
     backend_.set_sink(&session_);
     session_.open();
@@ -68,7 +72,9 @@ void XrConnection::flush() {
 
 bool XrConnection::finished() const {
     if (socket_error_) return true;
-    return session_.closed() && session_.out_size() == 0;
+    if (!session_.closed()) return false;
+    return session_.out_size() == 0 ||
+           clock_.now_ms() >= session_.closed_at_ms() + kCloseFlushMs;
 }
 
 }  // namespace mebridge

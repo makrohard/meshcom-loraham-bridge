@@ -131,6 +131,7 @@ void XrSession::close(CloseReason reason) {
     // Record the first close reason; leave the outbox intact so the owner can
     // flush a final AUTH_FAIL / CONFIG_RESULT-failure frame before closing the fd.
     close_reason_ = reason;
+    closed_at_ms_ = clock_.now_ms();
     phase_ = Phase::Closed;
     deadline_active_ = false;
     tx_in_flight_ = false;

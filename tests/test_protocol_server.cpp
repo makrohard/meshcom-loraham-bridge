@@ -93,11 +93,12 @@ struct ConnFix {
     int sv[2] = {-1, -1};  // sv[0] -> XrConnection, sv[1] -> client
     std::unique_ptr<XrConnection> conn;
 
-    explicit ConnFix(XrSession::Timeouts to = XrSession::default_timeouts()) {
+    explicit ConnFix(XrSession::Timeouts to = XrSession::default_timeouts(),
+                     size_t max_outbox = 64 * 1024) {
         CHECK(::socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
         nb(sv[0]);
         nb(sv[1]);
-        conn = std::make_unique<XrConnection>(sv[0], be, auth, clk, to, 64 * 1024, 20);
+        conn = std::make_unique<XrConnection>(sv[0], be, auth, clk, to, max_outbox, 20);
     }
     ~ConnFix() {
         conn.reset();
@@ -105,6 +106,11 @@ struct ConnFix {
     }
     void client_send(const std::vector<uint8_t>& b) {
         CHECK(::send(sv[1], b.data(), b.size(), 0) == static_cast<ssize_t>(b.size()));
+    }
+    // Read everything the connection sent, as a healthy client does.
+    void client_drain() {
+        uint8_t buf[2048];
+        while (::recv(sv[1], buf, sizeof(buf), 0) > 0) {}
     }
     void pump(int iters = 3) {
         for (int i = 0; i < iters; ++i) {
@@ -216,6 +222,44 @@ void test_slow_client_bounded_output() {
     CHECK(s.close_reason() == CloseReason::OutputOverflow);
 }
 
+// 17b. A closed client that never reads leaves the only slot after a flush grace:
+// the closed session keeps its outbox for a final frame, but not for ever.
+void test_closed_client_that_never_reads_is_dropped_after_grace() {
+    ConnFix f(XrSession::default_timeouts(), 100);  // room for the handshake, not a flood of RX
+    const int small = 4096;  // socket buffers that fill after a few frames
+    for (int fd : f.sv) {
+        CHECK(::setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &small, sizeof(small)) == 0);
+        CHECK(::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &small, sizeof(small)) == 0);
+    }
+    f.client_send(build_hello());
+    f.pump();
+    f.client_drain();
+    f.client_send(build_configure(default_config()));
+    f.pump();
+    f.client_drain();
+    CHECK(f.conn->session().ready());
+    f.clk.advance(5000);  // the close comes well after the open (below the 15 s ping interval)
+
+    // The client stops reading: RX floods until the outbox overflows.
+    uint8_t rf[20];
+    std::memset(rf, 0x5A, sizeof(rf));
+    uint8_t frame[64];
+    const size_t n = loraham::encode_rx_packet(frame, sizeof(frame), -5000, 100, rf, sizeof(rf));
+    CHECK(n > 0);
+    for (int i = 0; i < 5000 && !f.conn->session().closed(); ++i) {
+        f.ft.push_data(frame, n);
+        f.pump(1);
+    }
+    CHECK(f.conn->session().close_reason() == CloseReason::OutputOverflow);
+    CHECK(f.conn->session().out_size() > 0);  // a final flush is still owed
+    CHECK(!f.conn->finished());               // and gets its time
+    f.clk.advance(1999);
+    f.pump(1);
+    CHECK(!f.conn->finished());
+    f.clk.advance(1);
+    CHECK(f.conn->finished());                // then the slot is free again
+}
+
 // M12f-4: XR peer disconnect after a complete frame is written -> the backend
 // enters Draining, keeps being polled headlessly, and a late daemon result is
 // NOT delivered to a future XR session.
@@ -304,6 +348,7 @@ void test_normal_completion_then_teardown_no_drain() {
 int main() {
     RUN(test_second_client_does_not_displace);
     RUN(test_slow_client_bounded_output);
+    RUN(test_closed_client_that_never_reads_is_dropped_after_grace);
     RUN(test_peer_disconnect_during_pending_drains);
     RUN(test_session_close_malformed_during_pending_drains);
     RUN(test_session_close_pong_timeout_during_pending_drains);
