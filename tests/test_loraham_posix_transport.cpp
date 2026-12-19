@@ -280,6 +280,12 @@ void test_instance_paths_serve_either_band_through_the_given_pair() {
     }
 }
 
+void test_the_default_paths_are_the_system_services() {
+    const DaemonPaths d = default_daemon_paths();
+    CHECK(d.data433 == "/run/loraham/lora433f.sock" && d.conf433 == "/run/loraham/loraconf433.sock");
+    CHECK(d.data868 == "/run/loraham/lora868f.sock" && d.conf868 == "/run/loraham/loraconf868.sock");
+}
+
 void test_instance_paths_keep_the_defaults_without_a_pair() {
     const DaemonPaths d = default_daemon_paths();
     for (const DaemonPaths& p : {instance_daemon_paths("", ""), instance_daemon_paths("", "/run/loraham/loraconf-r2.sock"),
@@ -302,6 +308,7 @@ int main() {
     RUN(test_disconnect_detected);
     RUN(test_connect_to_missing_path_fails);
     RUN(test_instance_paths_serve_either_band_through_the_given_pair);
+    RUN(test_the_default_paths_are_the_system_services);
     RUN(test_instance_paths_keep_the_defaults_without_a_pair);
     RUN(test_socket_path_errors);
     std::fprintf(stderr, "test_loraham_posix_transport: all passed\n");

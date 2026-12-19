@@ -194,7 +194,9 @@ Start the LoRaHAM daemon (v111 or later) first so its sockets exist, then:
 ```
 
 The band (433/868) is selected automatically from the frequency the firmware
-requests. Note: the daemon caps TX power at 0–20 dBm, so a requested power above
+requests, and with it the daemon's socket pair in `/run/loraham`. For a daemon
+started by hand in another folder (its `LORAHAM_SOCKET_DIR`), name both sockets:
+`--data-socket PATH --conf-socket PATH`. Note: the daemon caps TX power at 0–20 dBm, so a requested power above
 20 dBm is rejected — keep the firmware's configured power ≤ 20 dBm.
 
 One radio of a daemon started per radio (`--id <rid>`): `--data-socket PATH

@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+- Without `--data-socket` and `--conf-socket` the bridge looks for the daemon only in `/run/loraham`, no longer in
+  `/tmp`. For a daemon started by hand in another folder, name both sockets.
+
 ## [0.3.3] - 2026-12-12
 
 ### Fixed

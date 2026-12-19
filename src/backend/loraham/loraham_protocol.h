@@ -22,10 +22,10 @@ namespace loraham {
 // --- Unix socket paths (per band) ------------------------------------------
 // The daemon creates only the sockets for the radios it runs; the adapter picks
 // the pair matching the configured band.
-inline constexpr const char* kDataSocket433  = "/tmp/lora433f.sock";   // framed DATA
-inline constexpr const char* kDataSocket868  = "/tmp/lora868f.sock";   // framed DATA
-inline constexpr const char* kConfSocket433  = "/tmp/loraconf433.sock";
-inline constexpr const char* kConfSocket868  = "/tmp/loraconf868.sock";
+inline constexpr const char* kDataSocket433  = "/run/loraham/lora433f.sock";   // framed DATA
+inline constexpr const char* kDataSocket868  = "/run/loraham/lora868f.sock";   // framed DATA
+inline constexpr const char* kConfSocket433  = "/run/loraham/loraconf433.sock";
+inline constexpr const char* kConfSocket868  = "/run/loraham/loraconf868.sock";
 
 // --- Framed DATA socket protocol -------------------------------------------
 // Frame: type[1] | length[2 little-endian] | payload[length]
