@@ -6,9 +6,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-### Changed
-- Without `--data-socket` and `--conf-socket` the bridge looks for the daemon only in `/run/loraham`, no longer in
-  `/tmp`. For a daemon started by hand in another folder, name both sockets.
+Breaking release!
+
+### What breaks
+- Started without `--data-socket` and `--conf-socket`, the bridge no longer finds a daemon whose sockets are in
+  `/tmp`: it looks in `/run/loraham` only.
+
+### How to fix
+- Upgrading from 0.3.3: for a daemon started by hand in another folder (its `LORAHAM_SOCKET_DIR`), name both
+  sockets: `--data-socket PATH --conf-socket PATH`.
+- One bridge for two daemons, one per band, needs their sockets in `/run/loraham`: a named pair serves both bands.
 
 ## [0.3.3] - 2026-12-12
 
