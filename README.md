@@ -1,12 +1,12 @@
 # meshcom-loraham-bridge
 
-A small Raspberry-Pi bridge that lets MeshCom firmware use a LoRaHAM Pi-HAT radio
-(driven by the LoRaHAM daemon) over the **XR external-radio TCP protocol v1**. The
+A small Linux bridge that lets MeshCom firmware use a radio driven by the
+[LoRaHAM daemon](https://github.com/makrohard/LoRaHAM_Daemon) over the **XR external-radio TCP protocol v1**. The
 firmware is the TCP **client**; this bridge is the **server**. It is one process
 with one event loop and one active firmware client at a time.
 
 ```text
-MeshCom firmware (ESP32, or later ESP32/QEMU)
+MeshCom firmware (on an ESP32, or in QEMU)
         |
         |  XR external-radio TCP protocol v1   (firmware = client, bridge = server)
         v
@@ -18,7 +18,7 @@ meshcom-loraham-bridge   (this repository, one process)
         |
         | local-only daemon sockets (Unix)
         v
-LoRaHAM daemon v111  ->  LoRaHAM Pi-HAT radio
+LoRaHAM daemon  ->  radio
 ```
 
 The LoRaHAM daemon adapter is a **module in this same executable**, not a
@@ -28,32 +28,30 @@ separate helper process.
 
 The XR external-radio TCP protocol v1 — framing, handshake, optional auth, the
 normalized `RadioConfig`, and RX/TX semantics — is specified in the MeshCom
-firmware repository at `docs/external-radio-protocol.md`. Its hardware- and
+firmware repository at
+[`docs/external-radio-protocol.md`](https://github.com/icssw-org/MeshCom-Firmware/blob/dev/docs/external-radio-protocol.md). Its hardware- and
 transport-independent codec is vendored here under
 `third_party/external_radio_protocol/` (see `THIRD_PARTY_NOTICES.md`).
 
 ## Status
 
 The generic XR bridge core and the LoRaHAM daemon adapter are implemented and
-host-tested with CTest (no hardware required). The LoRaHAM path has additionally
-been validated on real hardware against the MeshCom 433 profile (433.175 MHz /
-SF11 / BW250 / CR4-6 / sync 0x2B): configuration, transmit, and receive of live
-MeshCom packets, including an on-air reply. The **real MeshCom `EXTERNAL_RADIO`
-firmware** has also been run against this bridge under the Espressif ESP32 QEMU
-(via the `meshcom-qemu-raspi` overlay): the native firmware obtains an IP, connects
-over the XR protocol with HMAC, configures the exact MeshCom 433 profile
-(control-plane), and receives live T-Deck packets through native MeshCom ingress.
+host-tested with CTest (no hardware required). On real hardware the bridge runs the
+MeshCom 433 profile (433.175 MHz / SF11 / BW250 / CR4-6 / sync 0x2B) with the stock
+firmware in Espressif's ESP32 QEMU
+([meshcom-qemu-raspi](https://github.com/makrohard/meshcom-qemu-raspi)), sending to and
+receiving from other MeshCom nodes.
+[LoRaHAM Pi Control](https://github.com/makrohard/loraham-pi-control) runs that stack.
 
 Backends (`--backend`):
 
 - `fake` (default) — a deterministic in-memory `RadioBackend` for tests and dry
   runs; no RF, no daemon I/O.
-- `loraham` — speaks the LoRaHAM daemon's local Unix sockets, v111 **or later**
-  (framed DATA for RX/TX, CONF text for configuration). The daemon runs
-  **unchanged**. v112 acknowledges each `SET` on the CONF socket with a single
-  `OK` line and answers a rejected one with `ERR <reason>`; the backend consumes
-  those acks while it waits for the terminal `GET STATUS`, and v111 simply never
-  sends them, so one build serves both. All daemon
+- `loraham` — speaks the LoRaHAM daemon's local Unix sockets
+  (framed DATA for RX/TX, CONF text for configuration). The daemon acknowledges
+  each `SET` on the CONF socket with `OK` and answers a rejected one with
+  `ERR <reason>`; the backend consumes those answers while it waits for the
+  terminal `GET STATUS`. All daemon
   connection, configuration, and I/O is **non-blocking and deadline-bounded**:
   connect uses `EINPROGRESS` + `getsockopt(SO_ERROR)`, sends are partial/resumable,
   reads are reassembled, and every phase has a deadline driven by the injected
@@ -70,9 +68,8 @@ configuration. The XR session stays responsive throughout (it is in a
 the readiness check complete. A `CONFIG_RESULT` success is **control-plane
 acceptance** — the request was validated, submitted through the daemon's existing
 `CONF` interface, and the daemon reported the radio ready. It is **not** a
-hardware-register read-back and **not** on-air/RF confirmation (daemon v111
-exposes neither). This is a deliberate, documented trade-off that keeps the daemon
-untouched. Any daemon error, disconnect, malformed reply, or deadline during
+hardware-register read-back and **not** on-air/RF confirmation (the daemon
+exposes neither). Any daemon error, disconnect, malformed reply, or deadline during
 configuration fails the configuration (never a false success).
 
 TX ownership boundary: a queued or only partially written daemon TX frame is
@@ -94,7 +91,7 @@ XR side or its daemon link:
   outstanding result. A late result clears ownership and is never delivered to a
   future XR session; no new TX is accepted until ownership is provably clear.
 - **A daemon link loss while the daemon owns the TX** (during pending or draining)
-  enters a logged **faulted** state — the frame may still transmit and daemon v111
+  enters a logged **faulted** state — the frame may still transmit and the daemon
   offers no post-disconnect cancel or result recovery, so TX stays disabled until
   the bridge process restarts (no reset to a reusable state, no auto-reconnect).
 
@@ -126,7 +123,7 @@ It must not be forced with a continuous transmitter.
 ## Safe recovery after an uncertain pending TX
 
 Because a fully written, daemon-owned TX can still transmit after the bridge (or
-its XR client) disappears — proven on hardware — a bridge-process exit during a
+its XR client) disappears, a bridge-process exit during a
 possibly-pending TX is **not automatically safe**. If the bridge may have died
 while a daemon-owned TX was pending, recover deterministically:
 
@@ -187,7 +184,7 @@ daemon I/O.
 
 ### With the LoRaHAM daemon (real radio)
 
-Start the LoRaHAM daemon (v111 or later) first so its sockets exist, then:
+Start the LoRaHAM daemon first so its sockets exist, then:
 
 ```bash
 ./build/meshcom-loraham-bridge --port 7000 --max-power 14 --backend loraham
@@ -198,20 +195,21 @@ requests, and with it the daemon's socket pair in `/run/loraham`. For a daemon
 started by hand in another folder (its `LORAHAM_SOCKET_DIR`), name both sockets:
 `--data-socket PATH --conf-socket PATH`. The selection between two daemons, one
 per band, needs the default `/run/loraham` paths: a named pair serves both bands.
-Note: the daemon caps TX power at 0–20 dBm, so a requested power above
-20 dBm is rejected — keep the firmware's configured power ≤ 20 dBm.
+The daemon has its own power range per board (SX127x: 2–17 dBm, 20 only with its
+`--high-power`; SX1262: 0–20 dBm) and refuses a CONFIGURE outside it.
 
 One radio of a daemon started per radio (`--id <rid>`): `--data-socket PATH
---conf-socket PATH` name its two sockets, together. A runnable example comes
-with LHPC's per-radio cutover (L5), restored there with its proof on a real host
-and a second environment.
+--conf-socket PATH` name its framed DATA socket (`loraf-<rid>.sock`) and its CONF
+socket (`loraconf-<rid>.sock`).
 
 The pair serves whichever band the firmware selects; a band that radio does not
-serve is refused by its daemon and the configure fails (not yet verified with a
-daemon started per radio). The two options come together: one alone would split
+serve is refused by its daemon and the configure fails. The two options come together: one alone would split
 the bridge across two daemons and is refused. An empty path,
 a path of 108 bytes or more, or the options without `--backend loraham` are
 refused with exit code 2, as every argument error.
+
+For an emulated firmware, whose answers are slow, raise `--ping-interval-ms`
+(default 15000) and `--pong-timeout-ms` (default 10000).
 
 ### RF log
 

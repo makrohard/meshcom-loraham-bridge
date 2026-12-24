@@ -14,7 +14,6 @@ bridge speaks exactly the same wire protocol the firmware was tested against.
 
 - Source project: MeshCom-Firmware (fork `makrohard/MeshCom-Firmware`)
 - Source path: `lib/external_radio_protocol/`
-- Local source tree scanned: `/home/makro/src/MeshCom-Firmware`
 - Branch: `feature/external-radio-tcp-draft`
 - Repository HEAD at copy time: `302e3aaff46cbefa29ac651640559b920dd3b713`
 - Commit that last modified these files: `34dd638f175df6c1fa74035d781d25b2a20139e2`
